@@ -13,7 +13,13 @@ vi.mock('../paths.js', async () => {
   }
 })
 
-import { deleteMessage, readSession, updateMessageContent, validateChain } from '../session.js'
+import {
+  deleteMessage,
+  readSession,
+  updateMessageContent,
+  convertMessageContent,
+  validateChain,
+} from '../session.js'
 import { getSessionsDir } from '../paths.js'
 
 describe('deleteMessage', () => {
@@ -904,5 +910,211 @@ describe('updateMessageContent — type-aware editing (tool_result/thinking)', (
     expect(updated[1].message?.content).toEqual([
       { type: 'tool_result', tool_use_id: 'tu-9', content: 'file-a file-b file-c' },
     ])
+  })
+})
+
+describe('convertMessageContent — #123 Scope (b) Convert affordance', () => {
+  let tempDir: string
+  let projectDir: string
+  const projectName = '-Users-test-convert'
+
+  beforeEach(async () => {
+    tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'claude-session-convert-'))
+    projectDir = path.join(tempDir, projectName)
+    await fs.mkdir(projectDir, { recursive: true })
+    vi.mocked(getSessionsDir).mockReturnValue(tempDir)
+  })
+
+  afterEach(async () => {
+    await fs.rm(tempDir, { recursive: true, force: true })
+    vi.clearAllMocks()
+  })
+
+  const writeMessages = async (sessionId: string, messages: unknown[]) => {
+    const filePath = path.join(projectDir, `${sessionId}.jsonl`)
+    await fs.writeFile(filePath, messages.map((m) => JSON.stringify(m)).join('\n') + '\n')
+  }
+
+  it('should convert a string-content tool_result block to a text block', async () => {
+    const sessionId = 'convert-tool-result-string'
+    await writeMessages(sessionId, [
+      {
+        type: 'user',
+        uuid: 'tr-1',
+        timestamp: '2025-12-19T01:00:00.000Z',
+        message: {
+          role: 'user',
+          content: [
+            { type: 'tool_result', tool_use_id: 'tu-1', content: 'file-a file-b', is_error: false },
+          ],
+        },
+      },
+    ])
+
+    const result = await Effect.runPromise(convertMessageContent(projectName, sessionId, 'tr-1'))
+
+    expect(result.success).toBe(true)
+    const updated = await Effect.runPromise(readSession(projectName, sessionId))
+    expect(updated[0].message?.content).toEqual([{ type: 'text', text: 'file-a file-b' }])
+  })
+
+  it('should concatenate text sub-blocks when tool_result.content is a content-block array', async () => {
+    const sessionId = 'convert-tool-result-array'
+    await writeMessages(sessionId, [
+      {
+        type: 'user',
+        uuid: 'tr-2',
+        timestamp: '2025-12-19T01:00:00.000Z',
+        message: {
+          role: 'user',
+          content: [
+            {
+              type: 'tool_result',
+              tool_use_id: 'tu-2',
+              content: [
+                { type: 'text', text: 'line one ' },
+                { type: 'text', text: 'line two' },
+              ],
+            },
+          ],
+        },
+      },
+    ])
+
+    const result = await Effect.runPromise(convertMessageContent(projectName, sessionId, 'tr-2'))
+
+    expect(result.success).toBe(true)
+    const updated = await Effect.runPromise(readSession(projectName, sessionId))
+    expect(updated[0].message?.content).toEqual([{ type: 'text', text: 'line one line two' }])
+  })
+
+  it('should convert a thinking block to a text block', async () => {
+    const sessionId = 'convert-thinking'
+    await writeMessages(sessionId, [
+      {
+        type: 'assistant',
+        uuid: 'th-1',
+        timestamp: '2025-12-19T01:00:00.000Z',
+        message: {
+          role: 'assistant',
+          content: [{ type: 'thinking', thinking: 'reasoning text', signature: 'sig-abc' }],
+        },
+      },
+    ])
+
+    const result = await Effect.runPromise(convertMessageContent(projectName, sessionId, 'th-1'))
+
+    expect(result.success).toBe(true)
+    const updated = await Effect.runPromise(readSession(projectName, sessionId))
+    expect(updated[0].message?.content).toEqual([{ type: 'text', text: 'reasoning text' }])
+  })
+
+  it('should reject a message that also carries a sibling tool_use block', async () => {
+    const sessionId = 'convert-reject-sibling-tool-use'
+    await writeMessages(sessionId, [
+      {
+        type: 'assistant',
+        uuid: 'mx-1',
+        timestamp: '2025-12-19T01:00:00.000Z',
+        message: {
+          role: 'assistant',
+          content: [
+            { type: 'thinking', thinking: 'reasoning text' },
+            { type: 'tool_use', id: 'tu-3', name: 'Bash', input: { command: 'ls' } },
+          ],
+        },
+      },
+    ])
+
+    const result = await Effect.runPromise(convertMessageContent(projectName, sessionId, 'mx-1'))
+
+    expect(result.success).toBe(false)
+    expect((result as { error?: string }).error).toMatch(/tool_use/)
+    const updated = await Effect.runPromise(readSession(projectName, sessionId))
+    expect(updated[0].message?.content).toEqual([
+      { type: 'thinking', thinking: 'reasoning text' },
+      { type: 'tool_use', id: 'tu-3', name: 'Bash', input: { command: 'ls' } },
+    ])
+  })
+
+  it('should reject a message whose first block is not tool_result or thinking', async () => {
+    const sessionId = 'convert-reject-text-primary'
+    await writeMessages(sessionId, [
+      {
+        type: 'user',
+        uuid: 'tx-1',
+        timestamp: '2025-12-19T01:00:00.000Z',
+        message: { role: 'user', content: [{ type: 'text', text: 'plain note' }] },
+      },
+    ])
+
+    const result = await Effect.runPromise(convertMessageContent(projectName, sessionId, 'tx-1'))
+
+    expect(result.success).toBe(false)
+    expect((result as { error?: string }).error).toMatch(/not convertible/)
+  })
+
+  it('should allow converting a tool_result paired with a tool_use in an earlier message, leaving that message untouched', async () => {
+    const sessionId = 'convert-cross-message-pairing'
+    const assistantMsg = {
+      type: 'assistant',
+      uuid: 'as-1',
+      timestamp: '2025-12-19T01:00:00.000Z',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'tu-9', name: 'Bash', input: { command: 'ls' } }],
+      },
+    }
+    await writeMessages(sessionId, [
+      assistantMsg,
+      {
+        type: 'user',
+        uuid: 'tr-9',
+        timestamp: '2025-12-19T01:00:01.000Z',
+        message: {
+          role: 'user',
+          content: [{ type: 'tool_result', tool_use_id: 'tu-9', content: 'file-a file-b' }],
+        },
+      },
+    ])
+
+    const result = await Effect.runPromise(convertMessageContent(projectName, sessionId, 'tr-9'))
+
+    expect(result.success).toBe(true)
+    const updated = await Effect.runPromise(readSession(projectName, sessionId))
+    // paired assistant tool_use untouched -- pairing reference lives only on the tool_result side
+    expect(updated[0]).toEqual(assistantMsg)
+    expect(updated[1].message?.content).toEqual([{ type: 'text', text: 'file-a file-b' }])
+  })
+
+  it('should return an error for a non-existent message uuid', async () => {
+    const sessionId = 'convert-not-found'
+    await writeMessages(sessionId, [
+      {
+        type: 'user',
+        uuid: 'exists-1',
+        timestamp: '2025-12-19T01:00:00.000Z',
+        message: { role: 'user', content: [{ type: 'tool_result', content: 'x' }] },
+      },
+    ])
+
+    const result = await Effect.runPromise(
+      convertMessageContent(projectName, sessionId, 'does-not-exist')
+    )
+
+    expect(result.success).toBe(false)
+    expect((result as { error?: string }).error).toBe('Message not found')
+  })
+
+  it('should reject a non-editable message type (e.g. summary)', async () => {
+    const sessionId = 'convert-reject-non-editable-type'
+    await writeMessages(sessionId, [
+      { type: 'summary', uuid: 'sum-1', summary: 'a summary' },
+    ])
+
+    const result = await Effect.runPromise(convertMessageContent(projectName, sessionId, 'sum-1'))
+
+    expect(result.success).toBe(false)
+    expect((result as { error?: string }).error).toMatch(/not editable/)
   })
 })

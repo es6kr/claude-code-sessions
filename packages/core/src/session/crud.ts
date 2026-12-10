@@ -295,6 +295,96 @@ export const updateMessageContent = (
     return { success: true }
   })
 
+// Stringify a tool_result block's `content` field for the Convert affordance.
+// `content` can be a plain string or a content-block array (per Anthropic's
+// API shape) — only `text`-type sub-blocks are concatenated, matching how
+// the web UI already renders a tool_result's displayable text.
+const toolResultContentToString = (content: unknown): string => {
+  if (typeof content === 'string') return content
+  if (Array.isArray(content)) {
+    return content
+      .map((item) => {
+        if (item && typeof item === 'object' && (item as Record<string, unknown>).type === 'text') {
+          return ((item as Record<string, unknown>).text as string | undefined) ?? ''
+        }
+        return ''
+      })
+      .join('')
+  }
+  return ''
+}
+
+// Convert a message's first content block to a plain `text` block (#123
+// Scope (b) "Convert" affordance). Not bidirectional — no `text` ->
+// `tool_result`/`thinking` target shape exists.
+// Re-derives the same gate as getCapabilities (packages/web/src/lib/utils/message.ts)
+// server-side rather than trusting the client:
+// - message type must be editable (user/human/assistant)
+// - the first content block must be `tool_result` or `thinking`
+// - no sibling `tool_use` block anywhere in the message (pairing invariant —
+//   a `tool_result` paired with a `tool_use` in an *earlier* message is still
+//   convertible, since the pairing reference lives only on the tool_result
+//   side and deleteMessage already has no cross-message cleanup either)
+export const convertMessageContent = (
+  projectName: string,
+  sessionId: string,
+  messageUuid: string
+) =>
+  Effect.gen(function* () {
+    const filePath = path.join(getSessionsDir(), projectName, `${sessionId}.jsonl`)
+    const messages = yield* readJsonlFile<Record<string, unknown>>(filePath, { strict: true })
+
+    const idx = messages.findIndex((m) => m.uuid === messageUuid)
+    if (idx === -1) {
+      return { success: false, error: 'Message not found' }
+    }
+
+    const msg = messages[idx]
+    const msgType = typeof msg.type === 'string' ? msg.type : ''
+    if (!EDITABLE_MESSAGE_TYPES.has(msgType)) {
+      return {
+        success: false,
+        error: `Message type '${msgType}' is not editable`,
+      }
+    }
+
+    const payload = (msg.message as Record<string, unknown>) ?? {}
+    const rawContent = payload.content
+    const blocks: Array<Record<string, unknown>> = Array.isArray(rawContent)
+      ? (rawContent as Array<Record<string, unknown>>).map((b) => ({ ...b }))
+      : []
+
+    const hasToolUse = blocks.some((b) => b.type === 'tool_use')
+    if (hasToolUse) {
+      return {
+        success: false,
+        error: 'Message contains a tool_use block, which blocks conversion (pairing invariant)',
+      }
+    }
+
+    const primary = blocks[0]
+    if (primary?.type === 'tool_result') {
+      blocks[0] = { type: 'text', text: toolResultContentToString(primary.content) }
+    } else if (primary?.type === 'thinking') {
+      blocks[0] = { type: 'text', text: (primary.thinking as string | undefined) ?? '' }
+    } else {
+      return {
+        success: false,
+        error: `Content type '${String(primary?.type ?? 'unknown')}' is not convertible`,
+      }
+    }
+
+    messages[idx] = {
+      ...msg,
+      message: { ...payload, content: blocks },
+    }
+
+    const newContent = messages.map((m) => JSON.stringify(m)).join('\n') + '\n'
+    yield* Effect.tryPromise(() => fs.writeFile(filePath, newContent, 'utf-8'))
+
+    return { success: true }
+  })
+
 // Delete a session and its linked agent/todo files
 export const deleteSession = (projectName: string, sessionId: string) =>
   Effect.gen(function* () {

@@ -19,6 +19,7 @@ export {
   moveSession,
   splitSession,
   updateMessageContent,
+  convertMessageContent,
   updateSessionSummary,
   repairChain,
   // Tree data
