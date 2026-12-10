@@ -577,6 +577,26 @@
         <div class="flex items-center justify-center h-full text-gh-text-secondary">
           No messages
         </div>
+      {:else if filteredMessages.length === 0}
+        <div
+          class="flex flex-col items-center justify-center h-full text-gh-text-secondary gap-3 p-4 text-center"
+        >
+          <p>No messages match the current filter ({messages.length} hidden)</p>
+          <div class="flex gap-2">
+            <button
+              class="px-3 py-1 text-sm font-medium text-gh-accent hover:bg-gh-border-subtle rounded transition-colors"
+              onclick={handleFilterShowAll}
+            >
+              Show all
+            </button>
+            <button
+              class="px-3 py-1 text-sm font-medium text-gh-accent hover:bg-gh-border-subtle rounded transition-colors"
+              onclick={handleFilterReset}
+            >
+              Reset to default
+            </button>
+          </div>
+        </div>
       {:else}
         <MessageList
           sessionId={session.id}
@@ -623,6 +643,26 @@
       {:else if agentMessages.length === 0}
         <div class="flex items-center justify-center h-full text-gh-text-secondary">
           No messages
+        </div>
+      {:else if filteredAgentMessages.length === 0}
+        <div
+          class="flex flex-col items-center justify-center h-full text-gh-text-secondary gap-3 p-4 text-center"
+        >
+          <p>No messages match the current filter ({agentMessages.length} hidden)</p>
+          <div class="flex gap-2">
+            <button
+              class="px-3 py-1 text-sm font-medium text-gh-accent hover:bg-gh-border-subtle rounded transition-colors"
+              onclick={handleFilterShowAll}
+            >
+              Show all
+            </button>
+            <button
+              class="px-3 py-1 text-sm font-medium text-gh-accent hover:bg-gh-border-subtle rounded transition-colors"
+              onclick={handleFilterReset}
+            >
+              Reset to default
+            </button>
+          </div>
         </div>
       {:else}
         <MessageList

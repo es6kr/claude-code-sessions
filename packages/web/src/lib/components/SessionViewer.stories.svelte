@@ -53,6 +53,32 @@
   ]
 
   const noop = () => {}
+
+  // Issue #124: all present messages are of a single category ('tool_use')
+  // that is excluded from DEFAULT_VISIBLE_CATEGORIES, so the default filter
+  // hides every message -- exercises the empty-filter recovery UI.
+  const allToolUseMessages = [
+    {
+      type: 'assistant',
+      uuid: 'assistant-tool-1',
+      parentUuid: null,
+      timestamp: '2026-01-20T10:00:00.000Z',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'tool-1', name: 'Bash', input: { command: 'ls' } }],
+      },
+    },
+    {
+      type: 'assistant',
+      uuid: 'assistant-tool-2',
+      parentUuid: 'assistant-tool-1',
+      timestamp: '2026-01-20T10:00:05.000Z',
+      message: {
+        role: 'assistant',
+        content: [{ type: 'tool_use', id: 'tool-2', name: 'Read', input: { file: 'a.ts' } }],
+      },
+    },
+  ]
 </script>
 
 <Story
@@ -166,6 +192,21 @@
     onRenameSession: noop,
     onCompressSession: noop,
     onDeleteSession: noop,
+    enableScroll: true,
+  }}
+>
+  {#snippet children(args)}
+    <div class="bg-gh-canvas" style="height: 400px;">
+      <SessionViewer {...args} />
+    </div>
+  {/snippet}
+</Story>
+
+<Story
+  name="Empty Filter State"
+  args={{
+    session: mockSession,
+    messages: allToolUseMessages,
     enableScroll: true,
   }}
 >
