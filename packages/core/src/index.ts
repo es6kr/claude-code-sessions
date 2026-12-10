@@ -143,6 +143,7 @@ export {
   loadProjectTreeData,
   getCachePath,
   updateMessageContent,
+  convertMessageContent,
   updateSessionSummary,
   repairChain,
 } from './session.js'

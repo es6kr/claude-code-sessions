@@ -64,7 +64,20 @@ export const PATCH: RequestHandler = async ({ url, request }) => {
   }
 
   const messageUuid = url.searchParams.get('uuid')
+  const convert = url.searchParams.get('convert') === 'true'
   const body = await request.json()
+
+  // UUID-based content-block conversion (tool_result/thinking -> text, #123 Scope (b))
+  if (messageUuid && convert) {
+    const result = await Effect.runPromise(
+      session.convertMessageContent(projectName, sessionId, messageUuid)
+    )
+    if (!result.success) {
+      const message = (result as { error?: string }).error ?? 'Convert failed'
+      throw error(message === 'Message not found' ? 404 : 422, message)
+    }
+    return json(result)
+  }
 
   // UUID-based message content update
   if (messageUuid) {

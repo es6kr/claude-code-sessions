@@ -17,6 +17,7 @@ export {
   moveSession,
   splitSession,
   updateMessageContent,
+  convertMessageContent,
   updateSessionSummary,
   repairChain,
 } from './crud.js'
