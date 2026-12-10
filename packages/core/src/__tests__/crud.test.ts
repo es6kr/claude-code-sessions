@@ -14,6 +14,7 @@ vi.mock('../paths.js', async () => {
 })
 
 import { deleteMessage, readSession, updateMessageContent, validateChain } from '../session.js'
+import { hasDuplicateUuids } from '../session/crud.js'
 import { getSessionsDir } from '../paths.js'
 
 describe('deleteMessage', () => {
@@ -762,6 +763,33 @@ describe('readSession dedup (Issue #137 Phase 3)', () => {
 
     const messages = await Effect.runPromise(readSession(projectName, sessionId))
     expect(messages).toHaveLength(6)
+  })
+})
+
+describe('hasDuplicateUuids (Issue #137 Phase 2)', () => {
+  it('should return false for an empty array', () => {
+    expect(hasDuplicateUuids([])).toBe(false)
+  })
+
+  it('should return false when all uuids are unique', () => {
+    expect(hasDuplicateUuids([{ uuid: 'a' }, { uuid: 'b' }, { uuid: 'c' }])).toBe(false)
+  })
+
+  it('should return true when any uuid repeats', () => {
+    expect(hasDuplicateUuids([{ uuid: 'a' }, { uuid: 'b' }, { uuid: 'a' }])).toBe(true)
+  })
+
+  it('should return true for 3+ occurrences of the same uuid', () => {
+    expect(hasDuplicateUuids([{ uuid: 'dup' }, { uuid: 'dup' }, { uuid: 'dup' }])).toBe(true)
+  })
+
+  it('should ignore messages without a uuid (summary, file-history-snapshot)', () => {
+    expect(hasDuplicateUuids([{}, {}, { uuid: 'a' }])).toBe(false)
+  })
+
+  it('should not be confused by multiple messages lacking a uuid', () => {
+    // Messages without uuid (summary/custom-title/etc.) are not duplicates of each other
+    expect(hasDuplicateUuids([{}, {}, {}])).toBe(false)
   })
 })
 

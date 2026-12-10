@@ -12,6 +12,7 @@
   import MessageList from './MessageList.svelte'
   import ScrollButtons from './ScrollButtons.svelte'
   import ValidationBadge from './ValidationBadge.svelte'
+  import DuplicateUuidBadge from './DuplicateUuidBadge.svelte'
   import CommandTitle from './CommandTitle.svelte'
   import SessionActions from './SessionActions.svelte'
   import {
@@ -496,6 +497,7 @@
             onRepair={handleRepairChain}
             onRepairProgress={handleRepairProgress}
           />
+          <DuplicateUuidBadge hasDuplicateUuids={session.hasDuplicateUuids} />
         </div>
       {:else}
         <h2 class="text-base font-semibold">Messages</h2>
