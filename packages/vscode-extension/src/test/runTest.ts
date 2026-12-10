@@ -6,6 +6,11 @@ async function main() {
   // Unset ELECTRON_RUN_AS_NODE to ensure Electron runs as Electron, not Node
   delete process.env.ELECTRON_RUN_AS_NODE
 
+  // Point core's getSessionsDir() at the shared, version-controlled fixture
+  // directory so webview.test.ts's HTTP suite finds a deterministic session
+  // regardless of CI or the local developer's real ~/.claude/projects state.
+  process.env.CLAUDE_SESSIONS_DIR = path.resolve(__dirname, '../../../test-fixtures/sessions')
+
   const extensionDevelopmentPath = path.resolve(__dirname, '../../')
   const extensionTestsPath = path.resolve(__dirname, './suite/index')
 

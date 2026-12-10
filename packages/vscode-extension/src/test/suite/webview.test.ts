@@ -5,9 +5,12 @@ import * as http from 'http'
 import * as path from 'path'
 import * as os from 'os'
 
-// Find Claude sessions directly from filesystem
+// Find Claude sessions directly from filesystem. Honors CLAUDE_SESSIONS_DIR
+// (set by runTest.ts to the fixture directory) so this always resolves a
+// deterministic session instead of depending on whatever happens to be
+// first in the developer's real ~/.claude/projects.
 function findFirstSession(): { projectName: string; sessionId: string } | null {
-  const claudeDir = path.join(os.homedir(), '.claude', 'projects')
+  const claudeDir = process.env.CLAUDE_SESSIONS_DIR ?? path.join(os.homedir(), '.claude', 'projects')
   if (!fs.existsSync(claudeDir)) {
     return null
   }
@@ -230,13 +233,6 @@ suite('Webview Test Suite', () => {
   })
 
   test('Open Web UI opens external browser', async function () {
-    // Skip in CI - web server startup via npx is slow/unreliable in headless CI
-    if (process.env.CI) {
-      console.log('Skipping openWebUI test in CI environment')
-      this.skip()
-      return
-    }
-
     this.timeout(30000)
 
     // Wait for VSCode to fully initialize
@@ -254,6 +250,15 @@ suite('Webview Test Suite', () => {
     }
     await new Promise((resolve) => setTimeout(resolve, 1000))
 
+    // Use local build instead of npx so this doesn't depend on a slow/flaky
+    // npx install in CI (same override the other HTTP tests in this suite use).
+    const webBuildPath = path.resolve(__dirname, '../../../../web/dist/cli.js')
+    if (fs.existsSync(webBuildPath)) {
+      const config = vscode.workspace.getConfiguration('claudeSessions')
+      await config.update('webServerPath', webBuildPath, vscode.ConfigurationTarget.Global)
+      console.log(`Using local web build: ${webBuildPath}`)
+    }
+
     // Execute openWebUI command - this opens external browser, not a tab
     // Just verify the command executes without error
     try {
@@ -267,12 +272,6 @@ suite('Webview Test Suite', () => {
   })
 
   test('Web server responds with HTTP 200', async function () {
-    if (process.env.CI) {
-      console.log('Skipping web server HTTP test in CI environment')
-      this.skip()
-      return
-    }
-
     this.timeout(60000)
 
     await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -436,12 +435,6 @@ suite('Webview Test Suite', () => {
   })
 
   test('Frontend root path responds with HTTP 200', async function () {
-    if (process.env.CI) {
-      console.log('Skipping frontend root test in CI environment')
-      this.skip()
-      return
-    }
-
     this.timeout(60000)
 
     await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -502,12 +495,6 @@ suite('Webview Test Suite', () => {
   })
 
   test('Session page responds with HTTP 200', async function () {
-    if (process.env.CI) {
-      console.log('Skipping session page test in CI environment')
-      this.skip()
-      return
-    }
-
     this.timeout(60000)
 
     await new Promise((resolve) => setTimeout(resolve, 2000))
