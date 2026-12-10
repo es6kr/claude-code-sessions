@@ -20,6 +20,7 @@ export const buildSessionMeta = (
     hasSummary: boolean
     firstTimestamp?: string
     lastTimestamp?: string
+    hasDuplicateUuids?: boolean
   }
 ): SessionMeta => ({
   id: sessionId,
@@ -32,6 +33,7 @@ export const buildSessionMeta = (
     fields.userAssistantCount > 0 ? fields.userAssistantCount : fields.hasSummary ? 1 : 0,
   createdAt: fields.firstTimestamp,
   updatedAt: fields.lastTimestamp,
+  hasDuplicateUuids: fields.hasDuplicateUuids ?? false,
 })
 
 /** Sort sessions by updatedAt descending */

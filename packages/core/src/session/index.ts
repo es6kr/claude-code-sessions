@@ -10,6 +10,7 @@ export {
   listSessions,
   readSession,
   dedupeMessagesByUuid,
+  hasDuplicateUuids,
   deleteMessage,
   restoreMessage,
   deleteSession,

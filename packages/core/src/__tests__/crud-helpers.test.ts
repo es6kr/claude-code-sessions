@@ -50,7 +50,27 @@ describe('buildSessionMeta', () => {
       messageCount: 10,
       createdAt: '2026-01-01T00:00:00.000Z',
       updatedAt: '2026-01-02T00:00:00.000Z',
+      hasDuplicateUuids: false,
     })
+  })
+
+  it('should default hasDuplicateUuids to false when not specified', () => {
+    const meta = buildSessionMeta('session-id', 'project-name', {
+      userAssistantCount: 1,
+      hasSummary: false,
+    })
+
+    expect(meta.hasDuplicateUuids).toBe(false)
+  })
+
+  it('should pass through hasDuplicateUuids when true', () => {
+    const meta = buildSessionMeta('session-id', 'project-name', {
+      userAssistantCount: 1,
+      hasSummary: false,
+      hasDuplicateUuids: true,
+    })
+
+    expect(meta.hasDuplicateUuids).toBe(true)
   })
 
   it('should use "[Summary Only]" title when no title but has summary', () => {

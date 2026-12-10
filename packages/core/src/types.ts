@@ -164,6 +164,8 @@ export interface SessionMeta {
   messageCount: number
   createdAt?: string
   updatedAt?: string
+  /** True if the raw JSONL file contained duplicate-uuid message records (Issue #137 Phase 2) */
+  hasDuplicateUuids?: boolean
 }
 
 /** Project directory information */

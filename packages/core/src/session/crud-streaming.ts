@@ -16,6 +16,10 @@ const log = createLogger('crud-streaming')
 
 // Quick regex to extract "type" field without full JSON.parse
 const TYPE_RE = /"type"\s*:\s*"([^"]+)"/
+// Quick regex to extract "uuid" field without full JSON.parse (Issue #137 Phase 2
+// duplicate-uuid detection — mirrors hasDuplicateUuids in crud.ts but stays
+// regex-based here to match this scanner's avoid-JSON.parse-per-line design)
+const UUID_RE = /"uuid"\s*:\s*"([^"]+)"/
 
 /** Scan a JSONL file and extract session metadata with minimal parsing */
 const scanSessionMeta = async (
@@ -33,6 +37,8 @@ const scanSessionMeta = async (
   let customTitle: string | undefined
   let firstTimestamp: string | undefined
   let lastTimestamp: string | undefined
+  let hasDuplicateUuids = false
+  const seenUuids = new Set<string>()
 
   for (const line of lines) {
     if (!line.trim()) continue
@@ -41,6 +47,15 @@ const scanSessionMeta = async (
     const typeMatch = TYPE_RE.exec(line)
     if (!typeMatch) continue
     const type = typeMatch[1]
+
+    if (!hasDuplicateUuids) {
+      const uuidMatch = UUID_RE.exec(line)
+      if (uuidMatch) {
+        const uuid = uuidMatch[1]
+        if (seenUuids.has(uuid)) hasDuplicateUuids = true
+        else seenUuids.add(uuid)
+      }
+    }
 
     if (type === 'user' || type === 'assistant') {
       userAssistantCount++
@@ -90,6 +105,7 @@ const scanSessionMeta = async (
     hasSummary,
     firstTimestamp,
     lastTimestamp,
+    hasDuplicateUuids,
   })
 }
 

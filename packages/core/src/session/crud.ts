@@ -73,6 +73,7 @@ const readSessionMeta = (projectPath: string, file: string, projectName: string)
       (m) => m.type === 'user' || m.type === 'assistant'
     )
     const hasSummary = messages.some((m) => m.type === 'summary')
+    const duplicateUuids = hasDuplicateUuids(messages)
 
     // Fallback title = first real user prompt. Skip synthetic isMeta reminders
     // (e.g., '<system-reminder>The user named this session "X"...') that Claude
@@ -108,6 +109,7 @@ const readSessionMeta = (projectPath: string, file: string, projectName: string)
       hasSummary,
       firstTimestamp: userAssistantMessages[0]?.timestamp,
       lastTimestamp: userAssistantMessages.at(-1)?.timestamp,
+      hasDuplicateUuids: duplicateUuids,
     })
   })
 
@@ -132,6 +134,20 @@ export const listSessions = (projectName: string) =>
 
     return sortSessionsByDate(sessions.filter((s): s is NonNullable<typeof s> => s !== null))
   })
+
+// True if `messages` contains more than one record sharing the same `uuid`.
+// Used by readSessionMeta to surface Issue #137 Phase 2's "duplicate entries
+// were found and removed" warning — computed on the raw (pre-dedup) array,
+// since dedupeMessagesByUuid's output never has duplicates by definition.
+export const hasDuplicateUuids = <T extends { uuid?: string }>(messages: T[]): boolean => {
+  const seen = new Set<string>()
+  for (const m of messages) {
+    if (!m.uuid) continue
+    if (seen.has(m.uuid)) return true
+    seen.add(m.uuid)
+  }
+  return false
+}
 
 // Deduplicate messages by `uuid`, keeping the last occurrence. Messages without
 // a `uuid` (summary, file-history-snapshot, custom-title, agent-name) pass through
